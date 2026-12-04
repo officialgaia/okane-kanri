@@ -167,3 +167,11 @@ test('用意したカードの画像（assets/cards/）はパスのまま保存�
     assert.ok(fs.existsSync(path.join(__dirname, '..', p.image)), p.image);
   });
 });
+
+test('前の名前（セゾンパール）で登録したカードはセゾンプラチナに直す', () => {
+  const d = M.normalize({ cards: [
+    { id: 'a', name: 'セゾンパール・アメックス', image: 'assets/cards/saison-amex.jpg' },
+    { id: 'b', name: '自分でつけた名前', image: 'assets/cards/saison-amex.jpg' },
+  ] });
+  assert.deepEqual(d.cards.map((c) => c.name), ['セゾンプラチナ・アメックス', '自分でつけた名前']);
+});
