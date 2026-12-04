@@ -1,9 +1,11 @@
 /* オフラインでも開けるようにするサービスワーカー。
  * ネットにつながるときは最新を取りに行き（更新がすぐ反映される）、つながらないときは保存しておいたものを使う。
  * kyuryo-keisan の calc.js（同じサイトの ../kyuryo-keisan/）も、オフラインで給料を計算できるように保存しておく。 */
-const CACHE = 'okane-kanri-v2';
+const CACHE = 'okane-kanri-v3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'lib/dates.js', 'lib/holidays.js', 'lib/model.js', 'lib/schedule.js', 'lib/balance.js', 'lib/salary.js',
+  'assets/cards/saison-amex.jpg', 'assets/cards/saison-platinum-business.jpg', 'assets/cards/rakuten.jpg',
+  'assets/cards/jal-navi.jpg', 'assets/cards/smbc.jpg', 'assets/cards/mufg-debit.jpg',
   'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 const OPTIONAL = ['../kyuryo-keisan/calc.js']; // 無くてもインストールは失敗させない
 

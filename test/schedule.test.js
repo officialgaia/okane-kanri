@@ -159,3 +159,11 @@ test('カードの画像は縮小した data URL だけ保存する', () => {
   assert.deepEqual(d.cards.map((c) => c.image), [ok, '', '']);
   assert.equal(d.accounts[0].image, ok);
 });
+
+test('用意したカードの画像（assets/cards/）はパスのまま保存する', () => {
+  const d = M.normalize({ cards: [{ id: 'c', name: 'x', image: 'assets/cards/rakuten.jpg' }, { id: 'd', name: 'y', image: '../secret.jpg' }] });
+  assert.deepEqual(d.cards.map((c) => c.image), ['assets/cards/rakuten.jpg', '']);
+  M.CARD_PRESETS.concat(M.ACCOUNT_PRESETS).forEach((p) => {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', p.image)), p.image);
+  });
+});

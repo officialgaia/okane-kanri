@@ -427,7 +427,8 @@
       img.src = url;
     });
   }
-  const imageField = (cur, label) => `<div class="field stack img-field"><span>${label}</span>
+  const imageField = (cur, label, presets) => `<div class="field stack img-field"><span>${label}</span>
+      ${presets && presets.length ? `<div class="presets">${presets.map((p) => `<button type="button" data-preset="${esc(p.key)}" class="${p.image === cur ? 'on' : ''}"><img src="${esc(p.image)}" alt="${esc(p.name)}"></button>`).join('')}</div>` : ''}
       <img class="card-img preview" src="${esc(cur || '')}" alt=""${cur ? '' : ' hidden'}>
       <input type="hidden" name="image" value="${esc(cur || '')}">
       <span class="img-btns"><label class="btn-file">画像を選ぶ<input type="file" name="imageFile" accept="image/*" hidden></label>
@@ -438,13 +439,27 @@
     if (url) p.src = url; else p.removeAttribute('src');
     p.hidden = !url;
     $('[data-img-clear]', sform).hidden = !url;
+    $$('[data-preset]', sform).forEach((b) => b.classList.toggle('on', !!url && $('img', b).getAttribute('src') === url));
   }
   sform.addEventListener('change', async (e) => {
     if (e.target.name !== 'imageFile' || !e.target.files[0]) return;
     try { setImage(await readImage(e.target.files[0])); } catch (err) { toast('この画像は読み込めませんでした'); }
     e.target.value = '';
   });
-  sform.addEventListener('click', (e) => { if (e.target.closest('[data-img-clear]')) setImage(''); });
+  sform.addEventListener('click', (e) => {
+    if (e.target.closest('[data-img-clear]')) setImage('');
+    const b = e.target.closest('[data-preset]');
+    if (!b) return;
+    const all = M.CARD_PRESETS.concat(M.ACCOUNT_PRESETS);
+    const p = all.find((x) => x.key === b.dataset.preset);
+    setImage(p.image);
+    // 名前が空（または用意した名前のまま）なら名前も入れる。新しく追加するカードは締め日・引き落とし日も埋める
+    const f = sform.elements;
+    if (!f.name.value.trim() || all.some((x) => x.name === f.name.value)) f.name.value = p.name;
+    if (p.closingDay != null && f.closingDay && sform.dataset.isNew === '1') {
+      f.closingDay.value = p.closingDay; f.payDay.value = p.payDay; f.payMonthOffset.value = p.payMonthOffset;
+    }
+  });
   const field = (label, html, attrs) => `<label class="field"${attrs || ''}><span>${label}</span>${html}</label>`;
   const text = (name, val, ph, extra) => `<input type="text" name="${name}" value="${esc(val)}" placeholder="${esc(ph || '')}" ${extra || ''}>`;
   const money = (name, val) => `<span class="unit"><input type="number" name="${name}" value="${val === '' || val == null ? '' : esc(val)}" inputmode="numeric" min="0" step="1">円</span>`;
@@ -456,7 +471,7 @@
     const a = data.accounts.find((x) => x.id === id) || { id: '', name: '', balance: '', balanceAsOf: today() };
     const used = id && (data.cards.some((c) => c.accountId === id) || data.recurring.some((r) => r.accountId === id) || data.salary.accountId === id);
     openSheet(id ? '口座を編集' : '口座を追加', `<div class="group form">
-        ${imageField(a.image, 'キャッシュカードなどの画像（任意）')}
+        ${imageField(a.image, 'キャッシュカードなどの画像（任意）', M.ACCOUNT_PRESETS)}
         ${field('名前', text('name', a.name, '例：〇〇銀行', 'maxlength="20" required'))}
         ${field('今の残高', money('balance', a.balance))}
         ${field('残高を確認した日', `<input type="date" name="asOf" value="${esc(a.balanceAsOf || today())}" required>`)}
@@ -479,8 +494,9 @@
   // ---------- カード ----------
   function openCard(id) {
     const c = data.cards.find((x) => x.id === id) || { id: '', name: '', last4: '', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: data.accounts[0] ? data.accounts[0].id : '' };
+    sform.dataset.isNew = id ? '0' : '1';
     openSheet(id ? 'カードを編集' : 'カードを追加', `<div class="group form">
-        ${imageField(c.image, 'カードの画像（任意）')}
+        ${imageField(c.image, 'カードの画像（用意した画像から選ぶか、写真を選ぶ）', M.CARD_PRESETS)}
         ${field('カード名', text('name', c.name, '例：〇〇カード', 'maxlength="20" required'))}
         ${field('下4桁（任意）', text('last4', c.last4, '1234', 'inputmode="numeric" pattern="\\d{4}" maxlength="4" autocomplete="off"'))}
         ${field('締め日', `<select name="closingDay">${dayOptions(c.closingDay, 30)}</select>`)}
@@ -503,6 +519,25 @@
     },
     id ? () => { data.cards = data.cards.filter((x) => x.id !== id); delete data.cardBills[id]; save(); renderAll(); toast('削除しました'); } : null);
   }
+
+  /** 用意したカードと三菱UFJ銀行を、まだ無いものだけまとめて登録する */
+  function addPresets() {
+    let added = 0;
+    M.ACCOUNT_PRESETS.forEach((p) => {
+      if (data.accounts.some((a) => a.image === p.image || a.name === p.name)) return;
+      data.accounts.push({ id: uid(), name: p.name, balance: 0, balanceAsOf: today(), image: p.image });
+      added++;
+    });
+    const bank = data.accounts.find((a) => a.image === M.ACCOUNT_PRESETS[0].image) || data.accounts[0];
+    M.CARD_PRESETS.forEach((p) => {
+      if (data.cards.some((c) => c.image === p.image)) return;
+      data.cards.push({ id: uid(), name: p.name, last4: '', closingDay: p.closingDay, payDay: p.payDay, payMonthOffset: p.payMonthOffset, shift: 'next', accountId: bank ? bank.id : '', image: p.image });
+      added++;
+    });
+    save(); renderAll();
+    toast(added ? `${added}件を登録しました。残高・締め日・引き落とし口座を確認してください` : 'すべて登録済みです');
+  }
+  $('#addPresets').addEventListener('click', addPresets);
 
   // ---------- 定期の入出金（仕送り・固定費） ----------
   const TEMPLATES = {
@@ -649,6 +684,8 @@
       <span class="item-body">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<span>${esc(a.name)}<small>${yen(a.balance)}（${a.balanceAsOf ? md(a.balanceAsOf) + '時点' : '日付なし'}）</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
     $('#setCards').innerHTML = data.cards.length ? data.cards.map((c) => `<li><button class="item" data-open="card" data-id="${esc(c.id)}">
       <span class="item-body">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span class="noimg"></span>'}<span>${esc(c.name)}${c.last4 ? `（…${esc(c.last4)}）` : ''}<small>${dayLabel(c.closingDay)}締め・${['当月', '翌月', '翌々月', '3か月後'][c.payMonthOffset]}${dayLabel(c.payDay)}払い・${esc(accountName(c.accountId))}</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
+    const missingPresets = M.CARD_PRESETS.filter((p) => !data.cards.some((c) => c.image === p.image)).length + M.ACCOUNT_PRESETS.filter((p) => !data.accounts.some((x) => x.image === p.image || x.name === p.name)).length;
+    $('#addPresets').hidden = !missingPresets;
     const recRow = (r) => {
       const cyc = r.activeMonths.length && r.activeMonths.length < 12 ? `${r.activeMonths.slice().sort((a, b) => a - b).join('・')}月の` : r.everyMonths === 1 ? '毎月' : r.everyMonths === 12 ? '毎年' : `${r.everyMonths}か月ごと`;
       return `<li><button class="item" data-open="rec" data-id="${esc(r.id)}">
