@@ -17,9 +17,9 @@ function data(over) {
     cards: [{ id: 'c1', name: '架空カード', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: 'a1' }],
     cardBills: { c1: { '2026-12': { amount: 8000, status: 'confirmed' }, '2027-01': { amount: 3000, status: 'estimate' } } },
     recurring: [
-      { id: 'r1', type: 'in', name: '仕送り', amount: 5000, day: 1, accountId: 'a1' },
+      { id: 'r1', type: 'in', name: '仕送り', day: 1, accountId: 'a1', overrides: { '2026-12': { amount: 5000, status: 'confirmed' }, '2027-01': { amount: 5000 } } },
       { id: 'r2', type: 'out', name: '家賃', amount: 4000, day: 31, shift: 'next', accountId: 'a1', overrides: { '2027-01': { amount: 4500 } } },
-      { id: 'r3', type: 'in', name: '奨学金', amount: 2000, day: 11, shift: 'prev', accountId: 'a1', overrides: { '2026-12': { skip: true } } },
+      { id: 'r3', type: 'in', name: '奨学金', day: 11, shift: 'prev', accountId: 'a1', overrides: { '2026-12': { skip: true }, '2027-01': { amount: 2000 } } },
     ],
     oneoffs: [{ id: 'o1', date: '2026-12-24', type: 'out', name: 'プレゼント', amount: 1500, accountId: 'a1' }],
   }, over || {}));
@@ -28,12 +28,12 @@ function data(over) {
 test('定期・カード・臨時の予定を作る', () => {
   const ev = S.build(data(), '2026-12-01', '2027-01-31', { isHoliday: hol });
   assert.deepEqual(ev.map((e) => `${e.date} ${e.name} ${e.type === 'in' ? '+' : '-'}${e.amount} ${e.status}`), [
-    '2026-12-01 仕送り +5000 planned',
+    '2026-12-01 仕送り +5000 confirmed',
     '2026-12-24 プレゼント -1500 planned',
     '2026-12-28 架空カード -8000 confirmed', // 12/27 は日曜 → 翌営業日
     '2026-12-31 家賃 -4000 planned', // 31日指定。12/31(木)はそのまま
-    '2027-01-01 仕送り +5000 planned', // ずらさない設定なので元日でもそのまま
-    '2027-01-08 奨学金 +2000 planned', // 1/11 は成人の日、1/9・1/10 は土日 → 前営業日 1/8
+    '2027-01-01 仕送り +5000 estimate', // ずらさない設定なので元日でもそのまま
+    '2027-01-08 奨学金 +2000 estimate', // 1/11 は成人の日、1/9・1/10 は土日 → 前営業日 1/8
     '2027-01-27 架空カード -3000 estimate',
   ]);
 });
@@ -186,4 +186,18 @@ test('セゾンパールの名前は、画像の付け方や「・」の有無�
     { id: 'd', name: 'セゾンゴールド' },
   ] });
   assert.deepEqual(d.cards.map((c) => c.name), ['セゾンプラチナ・アメックス', 'セゾンプラチナ・アメックス', 'セゾンプラチナ・アメックス', 'セゾンゴールド']);
+});
+
+test('毎月の入金は、金額を入れていない月は「未入力」（固定費はいつもの金額）', () => {
+  const d = M.normalize({ recurring: [
+    { id: 'i', type: 'in', name: '仕送り', amount: 9999, day: 5, accountId: 'a1', overrides: { '2027-03': { amount: 7000, status: 'confirmed' } } },
+    { id: 'o', type: 'out', name: '家賃', amount: 4000, day: 5, accountId: 'a1' },
+  ] });
+  const ev = S.build(d, '2027-03-01', '2027-04-30');
+  assert.deepEqual(ev.map((e) => [e.date, e.name, e.amount, e.status]), [
+    ['2027-03-05', '家賃', 4000, 'planned'],
+    ['2027-03-05', '仕送り', 7000, 'confirmed'],
+    ['2027-04-05', '家賃', 4000, 'planned'],
+    ['2027-04-05', '仕送り', 0, 'missing'],
+  ]);
 });

@@ -7,7 +7,7 @@
   const S = window.OkaneSchedule;
   const B = window.OkaneBalance;
   const Sal = window.OkaneSalary;
-  const APP_VERSION = '2026-12-05.10'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
+  const APP_VERSION = '2026-12-05.11'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
   const KEY = 'okane-kanri:v1';
   const HOL_KEY = 'okane-kanri:holidays'; // 祝日APIのキャッシュ（個人データではない）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -169,7 +169,7 @@
   // ---------- 入出金の行 ----------
   function statusTag(e) {
     if (e.status === 'missing') return '<span class="tag missing">未入力</span>';
-    if (e.kind === 'card') return e.status === 'confirmed' ? '<span class="tag confirmed">確定</span>' : '<span class="tag estimate">見込み</span>';
+    if (e.kind === 'card' || (e.kind === 'recurring' && e.type === 'in')) return e.status === 'confirmed' ? '<span class="tag confirmed">確定</span>' : '<span class="tag estimate">見込み</span>';
     if (e.kind === 'salary') return e.status === 'confirmed' ? '<span class="tag confirmed">実額</span>' : '<span class="tag estimate">予定</span>';
     if (e.status === 'changed') return '<span class="tag changed">この月だけ変更</span>';
     return '';
@@ -262,7 +262,7 @@
     const notes = [];
     const soon = D.addDays(t, 45);
     const missing = upcoming.filter((e) => e.status === 'missing' && e.date <= soon);
-    if (missing.length) notes.push(`カードの請求額が未入力です：${missing.map((e) => `${esc(e.name)}（${mdw(e.date)}）`).join('、')}。タップして見込み額を入れてください。`);
+    if (missing.length) notes.push(`金額が未入力です：${missing.map((e) => `${esc(e.name)}（${mdw(e.date)}）`).join('、')}。一覧やカレンダーでタップして金額を入れてください。`);
     const noAcct = upcoming.filter((e) => !data.accounts.some((a) => a.id === e.accountId));
     if (noAcct.length && data.accounts.length) notes.push(`口座が決まっていない入出金が${noAcct.length}件あります（残高の計算に入りません）。`);
     if (data.salary.mode !== 'off' && !salaryStatus.ok && data.accounts.length) notes.push('給料：' + esc(salaryStatus.msg));
@@ -560,35 +560,39 @@
   function openRecurring(id, type, tpl) {
     const base = Object.assign({ id: '', type, category: type === 'in' ? 'その他の収入' : '固定費', name: '', amount: '', day: 1, shift: 'none', accountId: data.accounts[0] ? data.accounts[0].id : '', everyMonths: 1, startMonth: '', endMonth: '', activeMonths: [], overrides: {} }, TEMPLATES[tpl] || {});
     const r = data.recurring.find((x) => x.id === id) || base;
+    const isIn = r.type === 'in';
     const cycle = r.activeMonths && r.activeMonths.length ? 'pick' : String(r.everyMonths || 1);
     const cats = M.CATEGORIES[r.type];
     const catOpts = cats.concat(cats.includes(r.category) ? [] : [r.category]).map((c) => opt(c, c, r.category)).join('');
     const months = Array.from({ length: 12 }, (_, i) => i + 1).map((m) => `<label><input type="checkbox" name="am" value="${m}"${(r.activeMonths || []).includes(m) ? ' checked' : ''}>${m}月</label>`).join('');
-    const isIn = r.type === 'in';
+    // 毎月の入金：金額はカードと同じく月ごとに入れる。土日祝のずらし・開始月・終了月は使わない（周期は「毎月」か「月を選ぶ」）
+    const cycleOpts = isIn
+      ? opt('1', '毎月', cycle) + opt('pick', '月を選ぶ', cycle)
+      : opt('1', '毎月', cycle) + opt('2', '2か月ごと', cycle) + opt('3', '3か月ごと', cycle) + opt('6', '半年ごと', cycle) + opt('12', '1年ごと', cycle) + opt('pick', '月を選ぶ', cycle);
     openSheet(id ? `${r.name}を編集` : (isIn ? '毎月の入金を追加' : '固定費を追加'), `<div class="group form">
         ${field('名前', text('name', r.name, isIn ? '例：仕送り' : '例：家賃', 'maxlength="30" required'))}
         ${field('種類', `<select name="category">${catOpts}</select>`)}
-        ${field('金額', money('amount', r.amount))}
+        ${isIn ? '' : field('金額', money('amount', r.amount))}
         ${field(isIn ? '入金日' : '引き落とし日', `<select name="day">${dayOptions(r.day)}</select>`)}
-        ${field('土日祝のとき', `<select name="shift">${shiftOptions(r.shift, true)}</select>`)}
+        ${isIn ? '' : field('土日祝のとき', `<select name="shift">${shiftOptions(r.shift, true)}</select>`)}
         ${field(isIn ? '入金先の口座' : '引き落とし口座', `<select name="accountId">${accountOptions(r.accountId)}</select>`)}
-        ${field('周期', `<select name="cycle">${opt('1', '毎月', cycle)}${opt('2', '2か月ごと', cycle)}${opt('3', '3か月ごと', cycle)}${opt('6', '半年ごと', cycle)}${opt('12', '1年ごと', cycle)}${opt('pick', '月を選ぶ', cycle)}</select>`)}
+        ${field('周期', `<select name="cycle">${cycleOpts}</select>`)}
         <div class="field stack" data-show-if="cycle=pick"><span>${isIn ? '入金がある月' : '引き落としがある月'}</span><div class="months">${months}</div></div>
-        ${field('開始月（任意）', `<input type="month" name="startMonth" value="${esc(r.startMonth)}">`)}
+        ${isIn ? '' : `${field('開始月（任意）', `<input type="month" name="startMonth" value="${esc(r.startMonth)}">`)}
         <div class="note" data-show-if="cycle=2|3|6|12">2か月ごと・1年ごとなどは、開始月から数えます（開始月を入れてください）。</div>
-        ${field('終了月（任意）', `<input type="month" name="endMonth" value="${esc(r.endMonth)}">`)}
-        <div class="note">金額が違う月や入金がない月は、一覧・カレンダーでその月の分をタップして変更できます。</div>
+        ${field('終了月（任意）', `<input type="month" name="endMonth" value="${esc(r.endMonth)}">`)}`}
+        <div class="note">${isIn ? '金額は、カードの請求額と同じように、一覧・カレンダーでその月の入金をタップして入れます（見込み／確定を選べます）。' : '金額が違う月や引き落としがない月は、一覧・カレンダーでその月の分をタップして変更できます。'}</div>
       </div>`,
     (f) => {
       const cyc = f.cycle.value;
       const am = $$('input[name=am]:checked', sform).map((x) => Number(x.value));
       if (cyc === 'pick' && !am.length) { toast('月を1つ以上選んでください'); return false; }
-      if (cyc !== '1' && cyc !== 'pick' && !f.startMonth.value) { toast('開始月を入れてください'); return false; }
+      if (!isIn && cyc !== '1' && cyc !== 'pick' && !f.startMonth.value) { toast('開始月を入れてください'); return false; }
       const v = Object.assign({}, r, {
-        id: r.id || uid(), type: r.type, name: f.name.value.trim() || '定期', category: f.category.value, amount: num(f.amount.value),
-        day: Number(f.day.value), shift: f.shift.value, accountId: f.accountId.value,
+        id: r.id || uid(), type: r.type, name: f.name.value.trim() || '定期', category: f.category.value,
+        amount: isIn ? 0 : num(f.amount.value), day: Number(f.day.value), shift: isIn ? 'none' : f.shift.value, accountId: f.accountId.value,
         everyMonths: cyc === 'pick' ? 1 : Number(cyc), activeMonths: cyc === 'pick' ? am : [],
-        startMonth: f.startMonth.value, endMonth: f.endMonth.value,
+        startMonth: isIn ? '' : f.startMonth.value, endMonth: isIn ? '' : f.endMonth.value,
       });
       const i = data.recurring.findIndex((x) => x.id === v.id);
       if (i >= 0) data.recurring[i] = v; else data.recurring.push(v);
@@ -642,6 +646,26 @@
         toast('保存しました');
       },
       bill ? () => { delete data.cardBills[e.ref.id][e.ref.month]; save(); renderAll(); toast('請求額を消しました'); } : null, '請求額を消す');
+      return;
+    }
+
+    if (e.kind === 'recurring' && e.type === 'in') {
+      const r = data.recurring.find((x) => x.id === e.ref.id);
+      const o = r.overrides[e.ref.month];
+      openSheet(`${e.name}（${ymLabel(e.ref.month)}分）`, `${info}
+        <div class="group form">
+          ${field('入金額', money('amount', o && !o.skip ? o.amount : ''))}
+          ${field('状態', seg('status', [['estimate', '見込み'], ['confirmed', '確定']], o && o.status ? o.status : 'estimate'))}
+          ${field('この月は入金なし', '<input type="checkbox" name="skip">')}
+        </div>
+        <button type="button" class="sheet-link" data-edit-rec="${esc(r.id)}">毎月の設定を編集 ›</button>`,
+      (f) => {
+        if (f.skip.checked) { r.overrides[e.ref.month] = { skip: true }; toast('この月は入金なしにしました'); return; }
+        if (f.amount.value === '') { toast('金額を入れてください'); return false; }
+        r.overrides[e.ref.month] = { amount: num(f.amount.value), status: radioVal(f, 'status') || 'estimate' };
+        toast('保存しました');
+      },
+      o ? () => { delete r.overrides[e.ref.month]; save(); renderAll(); toast('入金額を消しました'); } : null, '入金額を消す');
       return;
     }
 
@@ -707,7 +731,7 @@
     const recRow = (r) => {
       const cyc = r.activeMonths.length && r.activeMonths.length < 12 ? `${r.activeMonths.slice().sort((a, b) => a - b).join('・')}月の` : r.everyMonths === 1 ? '毎月' : r.everyMonths === 12 ? '毎年' : `${r.everyMonths}か月ごと`;
       return `<li><button class="item" data-open="rec" data-id="${esc(r.id)}">
-        <span>${esc(r.name)}<small>${cyc}${dayLabel(r.day)}・${yen(r.amount)}・${esc(accountName(r.accountId))}</small></span></button></li>`;
+        <span>${esc(r.name)}<small>${cyc}${dayLabel(r.day)}・${r.type === 'in' ? '金額は毎月入力' : yen(r.amount)}・${esc(accountName(r.accountId))}</small></span></button></li>`;
     };
     const ins = data.recurring.filter((r) => r.type === 'in');
     const outs = data.recurring.filter((r) => r.type === 'out');
