@@ -7,7 +7,7 @@
   const S = window.OkaneSchedule;
   const B = window.OkaneBalance;
   const Sal = window.OkaneSalary;
-  const APP_VERSION = '2026-12-05.9'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
+  const APP_VERSION = '2026-12-05.10'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
   const KEY = 'okane-kanri:v1';
   const HOL_KEY = 'okane-kanri:holidays'; // 祝日APIのキャッシュ（個人データではない）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -130,11 +130,17 @@
   /** 残高を入れた日から今後3か月の終わりまでの予定と、口座ごとの残高の動き */
   function overview() {
     const t = today();
-    const asOfs = data.accounts.map((a) => a.balanceAsOf).filter(Boolean).sort();
+    // 自動で反映する（初期値）：残高を入れた日の翌日から今日までの入出金を、今の残高に反映する
+    // 反映しない：今日までの入出金は、入れた残高にもう入っているものとして扱う
+    const accounts = data.settings.autoApply ? data.accounts
+      : data.accounts.map((a) => Object.assign({}, a, { balanceAsOf: a.balanceAsOf && a.balanceAsOf > t ? a.balanceAsOf : t }));
+    const asOfs = accounts.map((a) => a.balanceAsOf).filter(Boolean).sort();
     const from = asOfs.length && asOfs[0] < t ? D.addDays(asOfs[0], 1) : t;
     const to = D.lastDayOf(D.addMonths(D.monthOf(t), 3));
     const events = eventsBetween(from, to);
-    const proj = B.project(data.accounts, events, data.settings.minBalance);
+    const proj = B.project(accounts, events, data.settings.minBalance);
+    // 口座ごとに、今日までに自動で反映した入出金
+    Object.keys(proj).forEach((id) => (proj[id].applied = proj[id].rows.filter((r) => r.event.date <= t && r.event.amount)));
     // 予定ごとの「その後の残高」
     const after = {};
     Object.keys(proj).forEach((id) => proj[id].rows.forEach((r) => (after[r.event.id] = r.balance)));
@@ -223,7 +229,8 @@
         const now = B.balanceAt(p, t);
         const end = B.balanceAt(p, monthEnd);
         const end2 = B.balanceAt(p, nextMonthEnd);
-        const stale = a.balanceAsOf && a.balanceAsOf < t ? `${md(a.balanceAsOf)}に入力` : a.balanceAsOf ? '今日入力' : '';
+        const stale = p.applied.length ? `${md(a.balanceAsOf)}の残高から${p.applied.length}件を自動で反映`
+          : a.balanceAsOf && a.balanceAsOf < t ? `${md(a.balanceAsOf)}に入力` : a.balanceAsOf ? '今日入力' : '';
         const short = p.warnings.some((x) => x.event.date >= t);
         return `<button class="acct${short ? ' short' : ''}" data-acct="${esc(a.id)}">
           <div class="acct-name"><span>${thumb(a.image)}${esc(a.name)}</span><span>${stale}</span></div>
@@ -243,7 +250,7 @@
         : e.status === 'missing' ? `${mdw(e.date)} <span class="out">未入力</span>`
           : `${mdw(e.date)} <b class="out num">−${e.amount.toLocaleString('ja-JP')}</b>${e.status === 'estimate' ? '<small class="muted">（見込み）</small>' : ''}`;
       return `<button class="cc"${e ? ` data-ev="${esc(e.id)}"` : ` data-open-card="${esc(c.id)}"`}>${img}
-        <div class="cc-name">${esc(c.name)}${c.last4 ? `<small>…${esc(c.last4)}</small>` : ''}</div>
+        <div class="cc-name">${esc(c.name)}</div>
         <div class="cc-pay">${pay}</div><div class="cc-acct">${esc(accountName(c.accountId))}</div></button>`;
     }).join('');
     const nextIn = upcoming.filter((e) => e.type === 'in').slice(0, 3);
@@ -471,15 +478,21 @@
   function openAccount(id) {
     const a = data.accounts.find((x) => x.id === id) || { id: '', name: '', balance: '', balanceAsOf: today() };
     const used = id && (data.cards.some((c) => c.accountId === id) || data.recurring.some((r) => r.accountId === id) || data.salary.accountId === id);
+    // 今の残高（入れた残高＋その後に自動で反映した入出金）を入力欄に出す
+    const p = id ? overview().proj[id] : null;
+    const now = p ? B.balanceAt(p, today()) : a.balance;
+    const applied = p ? p.applied : [];
     openSheet(id ? '口座を編集' : '口座を追加', `<div class="group form">
         ${imageField(a.image, 'キャッシュカードなどの画像（任意）', M.ACCOUNT_PRESETS)}
         ${field('名前', text('name', a.name, '例：〇〇銀行', 'maxlength="20" required'))}
-        ${field('今の残高', money('balance', a.balance))}
-        ${field('残高を確認した日', `<input type="date" name="asOf" value="${esc(a.balanceAsOf || today())}" required>`)}
-        <div class="note">この日までの入出金は、残高に反映済みとして扱います。通帳やアプリで残高を見たら、ここを更新してください。</div>
+        ${field('今の残高', money('balance', now))}
+        ${applied.length ? `<div class="note">${md(a.balanceAsOf)}に入れた ${yen(a.balance)} から、次の入出金を自動で反映しています：<br>${applied.map((r) => `${md(r.event.date)} ${esc(r.event.name)} ${signed(r.event)}`).join('<br>')}</div>` : ''}
+        <div class="note">引き落とし日・入金日が来ると、自動で残高に反映します。通帳やアプリの残高とずれていたら、ここに実際の残高を入れて保存してください（今日の残高として記録します）。</div>
       </div>`,
     (f) => {
-      const v = { id: a.id || uid(), name: f.name.value.trim() || '口座', balance: num(f.balance.value), balanceAsOf: f.asOf.value || today(), image: f.image.value };
+      // 残高を書き換えたときだけ、今日の残高として記録し直す（名前や画像だけ変えたときは元のまま）
+      const changed = !id || num(f.balance.value) !== now;
+      const v = { id: a.id || uid(), name: f.name.value.trim() || '口座', balance: changed ? num(f.balance.value) : a.balance, balanceAsOf: changed ? today() : a.balanceAsOf, image: f.image.value };
       const i = data.accounts.findIndex((x) => x.id === v.id);
       if (i >= 0) data.accounts[i] = v; else data.accounts.push(v);
       toast('保存しました');
@@ -494,12 +507,11 @@
 
   // ---------- カード ----------
   function openCard(id) {
-    const c = data.cards.find((x) => x.id === id) || { id: '', name: '', last4: '', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: data.accounts[0] ? data.accounts[0].id : '' };
+    const c = data.cards.find((x) => x.id === id) || { id: '', name: '', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: data.accounts[0] ? data.accounts[0].id : '' };
     sform.dataset.isNew = id ? '0' : '1';
     openSheet(id ? 'カードを編集' : 'カードを追加', `<div class="group form">
         ${imageField(c.image, 'カードの画像（用意した画像から選ぶか、写真を選ぶ）', M.CARD_PRESETS)}
         ${field('カード名', text('name', c.name, '例：〇〇カード', 'maxlength="20" required'))}
-        ${field('下4桁（任意）', text('last4', c.last4, '1234', 'inputmode="numeric" pattern="\\d{4}" maxlength="4" autocomplete="off"'))}
         ${field('締め日', `<select name="closingDay">${dayOptions(c.closingDay, 30)}</select>`)}
         ${field('引き落とし', `<select name="payMonthOffset">${opt(1, '翌月', c.payMonthOffset)}${opt(2, '翌々月', c.payMonthOffset)}${opt(0, '当月', c.payMonthOffset)}</select>`)}
         ${field('引き落とし日', `<select name="payDay">${dayOptions(c.payDay)}</select>`)}
@@ -508,10 +520,8 @@
         <div class="note">毎月の請求額は、一覧・カレンダーでカードの引き落としをタップして入れます（見込み／確定を選べます）。</div>
       </div>`,
     (f) => {
-      const last4 = f.last4.value.trim();
-      if (last4 && !/^\d{4}$/.test(last4)) { toast('下4桁は数字4つで入れてください'); return false; }
       const v = Object.assign({}, c, {
-        id: c.id || uid(), name: f.name.value.trim() || 'カード', last4, closingDay: Number(f.closingDay.value),
+        id: c.id || uid(), name: f.name.value.trim() || 'カード', closingDay: Number(f.closingDay.value),
         payMonthOffset: Number(f.payMonthOffset.value), payDay: Number(f.payDay.value), shift: f.shift.value, accountId: f.accountId.value, image: f.image.value,
       });
       const i = data.cards.findIndex((x) => x.id === v.id);
@@ -532,7 +542,7 @@
     const bank = data.accounts.find((a) => a.image === M.ACCOUNT_PRESETS[0].image) || data.accounts[0];
     M.CARD_PRESETS.forEach((p) => {
       if (data.cards.some((c) => c.image === p.image)) return;
-      data.cards.push({ id: uid(), name: p.name, last4: '', closingDay: p.closingDay, payDay: p.payDay, payMonthOffset: p.payMonthOffset, shift: 'next', accountId: bank ? bank.id : '', image: p.image });
+      data.cards.push({ id: uid(), name: p.name, closingDay: p.closingDay, payDay: p.payDay, payMonthOffset: p.payMonthOffset, shift: 'next', accountId: bank ? bank.id : '', image: p.image });
       added++;
     });
     save(); renderAll();
@@ -680,11 +690,18 @@
   });
 
   // ---------- 設定 ----------
+  /** 口座の「今の残高」と、自動で反映した件数の説明 */
+  function accountSummary(a) {
+    const p = overview().proj[a.id];
+    const now = B.balanceAt(p, today());
+    return p.applied.length ? `今 ${yen(now)}（${md(a.balanceAsOf)}に入れた ${yen(a.balance)} から${p.applied.length}件を自動で反映）`
+      : `今 ${yen(now)}（${a.balanceAsOf ? md(a.balanceAsOf) + 'に入力' : '日付なし'}）`;
+  }
   function renderSettings() {
     $('#setAccounts').innerHTML = data.accounts.length ? data.accounts.map((a) => `<li><button class="item" data-open="account" data-id="${esc(a.id)}">
-      <span class="item-body">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<span>${esc(a.name)}<small>${yen(a.balance)}（${a.balanceAsOf ? md(a.balanceAsOf) + '時点' : '日付なし'}）</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
+      <span class="item-body">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<span>${esc(a.name)}<small>${accountSummary(a)}</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
     $('#setCards').innerHTML = data.cards.length ? data.cards.map((c) => `<li><button class="item" data-open="card" data-id="${esc(c.id)}">
-      <span class="item-body">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span class="noimg"></span>'}<span>${esc(c.name)}${c.last4 ? `（…${esc(c.last4)}）` : ''}<small>${dayLabel(c.closingDay)}締め・${['当月', '翌月', '翌々月', '3か月後'][c.payMonthOffset]}${dayLabel(c.payDay)}払い・${esc(accountName(c.accountId))}</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
+      <span class="item-body">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span class="noimg"></span>'}<span>${esc(c.name)}<small>${dayLabel(c.closingDay)}締め・${['当月', '翌月', '翌々月', '3か月後'][c.payMonthOffset]}${dayLabel(c.payDay)}払い・${esc(accountName(c.accountId))}</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
     const missingPresets = M.CARD_PRESETS.filter((p) => !data.cards.some((c) => c.image === p.image)).length + M.ACCOUNT_PRESETS.filter((p) => !data.accounts.some((x) => x.image === p.image || x.name === p.name)).length;
     $('#addPresets').hidden = !missingPresets;
     const recRow = (r) => {
@@ -709,6 +726,7 @@
     $('#salaryStatus').textContent = (salaryStatus.ok ? '✓ ' : '') + salaryStatus.msg + (salaryStatus.ok && nextPay ? `。次は ${md(nextPay.rawDate)} に ${yen(nextPay.amount)}（${nextPay.label}）の予定` : '');
 
     $('#warnForm').elements.minBalance.value = data.settings.minBalance;
+    $('#warnForm').elements.autoApply.checked = data.settings.autoApply;
     $('#versionHint').textContent = `バージョン ${APP_VERSION}`;
     $('#holidayHint').textContent = holCache ? `祝日：祝日APIのデータを使用中（${new Date(holCache.fetchedAt).toLocaleDateString('ja-JP')} 取得）。` : '祝日：祝日法のルールから計算しています（祝日APIにつながったら自動で更新します）。';
   }
@@ -753,6 +771,8 @@
   $('#salaryForm').addEventListener('submit', (e) => e.preventDefault());
   $('#warnForm').addEventListener('change', () => {
     data.settings.minBalance = num($('#warnForm').elements.minBalance.value);
+    data.settings.autoApply = $('#warnForm').elements.autoApply.checked;
+    renderAll();
     save(); toast('保存しました');
   });
   $('#warnForm').addEventListener('submit', (e) => e.preventDefault());

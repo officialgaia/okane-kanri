@@ -14,7 +14,7 @@ const hol = H.createTable().isHoliday;
 function data(over) {
   return M.normalize(Object.assign({
     accounts: [{ id: 'a1', name: '架空銀行', balance: 10000, balanceAsOf: '2026-11-30' }],
-    cards: [{ id: 'c1', name: '架空カード', last4: '0000', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: 'a1' }],
+    cards: [{ id: 'c1', name: '架空カード', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: 'a1' }],
     cardBills: { c1: { '2026-12': { amount: 8000, status: 'confirmed' }, '2027-01': { amount: 3000, status: 'estimate' } } },
     recurring: [
       { id: 'r1', type: 'in', name: '仕送り', amount: 5000, day: 1, accountId: 'a1' },
@@ -30,11 +30,11 @@ test('定期・カード・臨時の予定を作る', () => {
   assert.deepEqual(ev.map((e) => `${e.date} ${e.name} ${e.type === 'in' ? '+' : '-'}${e.amount} ${e.status}`), [
     '2026-12-01 仕送り +5000 planned',
     '2026-12-24 プレゼント -1500 planned',
-    '2026-12-28 架空カード（…0000） -8000 confirmed', // 12/27 は日曜 → 翌営業日
+    '2026-12-28 架空カード -8000 confirmed', // 12/27 は日曜 → 翌営業日
     '2026-12-31 家賃 -4000 planned', // 31日指定。12/31(木)はそのまま
     '2027-01-01 仕送り +5000 planned', // ずらさない設定なので元日でもそのまま
     '2027-01-08 奨学金 +2000 planned', // 1/11 は成人の日、1/9・1/10 は土日 → 前営業日 1/8
-    '2027-01-27 架空カード（…0000） -3000 estimate',
+    '2027-01-27 架空カード -3000 estimate',
   ]);
 });
 
@@ -105,10 +105,10 @@ test('残高を入れた日までの入出金は反映済みとして数えな�
   assert.equal(p.warnings[0].balance, -7900);
 });
 
-test('カード番号らしきものは保存しない（下4桁の数字だけ）', () => {
-  const d = M.normalize({ cards: [{ id: 'c', name: 'x', number: '4111111111111111', last4: '12345' }] });
+test('カード番号や下4桁は保存しない', () => {
+  const d = M.normalize({ cards: [{ id: 'c', name: 'x', number: '4111111111111111', last4: '1234' }] });
   assert.equal(d.cards[0].number, undefined);
-  assert.equal(d.cards[0].last4, '');
+  assert.equal(d.cards[0].last4, undefined);
 });
 
 // ---------- kyuryo-keisan との連携 ----------

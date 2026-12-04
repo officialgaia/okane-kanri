@@ -66,7 +66,7 @@
         <button class="add" data-add="card">＋ カードを追加</button>
         <button class="add" id="addPresets">＋ 用意したカードをまとめて登録</button>
       </div>
-      <p class="hint">何枚でも登録できます。カード番号は保存しません（見分けるための名前・下4桁（任意）・カードの画像だけ）。</p>
+      <p class="hint">何枚でも登録できます。カード番号は保存しません（カード名と画像だけ）。</p>
 
       <div class="label">毎月の入金（仕送りなど）</div>
       <ul id="setRecIn" class="list group"></ul>
@@ -108,8 +108,9 @@
       </form>
       <p class="hint">支給日は kyuryo-keisan の設定（初期値：1〜15日分は当月25日、16日〜月末分は翌月10日）。予定とずれたときは、一覧やカレンダーで給料をタップして実際の振込額を入れられます。</p>
 
-      <div class="label">警告</div>
+      <div class="label">残高と警告</div>
       <form id="warnForm" class="group form">
+        <label class="field"><span>引き落とし日・入金日が来たら残高に自動で反映</span><input type="checkbox" name="autoApply"></label>
         <label class="field"><span>残高がこれを下回る引き落としを警告</span>
           <span class="unit"><input type="number" name="minBalance" inputmode="numeric" step="1000">円</span>
         </label>
