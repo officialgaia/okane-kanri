@@ -439,7 +439,7 @@
     if (url) p.src = url; else p.removeAttribute('src');
     p.hidden = !url;
     $('[data-img-clear]', sform).hidden = !url;
-    $$('[data-preset]', sform).forEach((b) => b.classList.toggle('on', !!url && $('img', b).getAttribute('src') === url));
+    $$('[data-preset]', sform).forEach((b) => b.classList.toggle('on', !!url && $('img', b).getAttribute('src').split('?')[0] === url));
   }
   sform.addEventListener('change', async (e) => {
     if (e.target.name !== 'imageFile' || !e.target.files[0]) return;
@@ -792,6 +792,16 @@
     data = M.defaultData();
     save(); renderAll(); toast('消しました');
   });
+
+  // 画像が読み込めなかったとき（公開の更新中に取りに行ってしまった、など）は、キャッシュを通さずにもう一度だけ取りに行く
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || img.dataset.retried) return;
+    const src = img.getAttribute('src') || '';
+    if (!src.startsWith('assets/')) return;
+    img.dataset.retried = '1';
+    img.src = src + '?r=' + Date.now();
+  }, true);
 
   // ---------- 起動 ----------
   renderAll();
