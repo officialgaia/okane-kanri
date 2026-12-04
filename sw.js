@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにするサービスワーカー。
  * ネットにつながるときは最新を取りに行き（更新がすぐ反映される）、つながらないときは保存しておいたものを使う。
  */
-const CACHE = 'okane-kanri-v13';
+const CACHE = 'okane-kanri-v14';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'lib/dates.js', 'lib/holidays.js', 'lib/model.js', 'lib/schedule.js', 'lib/balance.js',
   'assets/cards/saison-platinum.jpg', 'assets/cards/saison-platinum-business.jpg', 'assets/cards/rakuten.jpg',

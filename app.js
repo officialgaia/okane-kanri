@@ -6,7 +6,7 @@
   const M = window.OkaneModel;
   const S = window.OkaneSchedule;
   const B = window.OkaneBalance;
-  const APP_VERSION = '2026-12-05.13'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
+  const APP_VERSION = '2026-12-05.14'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
   const KEY = 'okane-kanri:v1';
   const HOL_KEY = 'okane-kanri:holidays'; // 祝日APIのキャッシュ（個人データではない）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -121,7 +121,7 @@
     curTab = b.dataset.tab;
     $$('.tab').forEach((x) => x.classList.toggle('active', x === b));
     $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + curTab));
-    $('#fab').hidden = curTab === 'set';
+    $('#fab').hidden = curTab !== 'list'; // ＋（臨時の入出金）は一覧だけ
     renderAll();
     window.scrollTo(0, 0);
   }));
@@ -152,7 +152,7 @@
     const short = bal != null && e.type === 'out' && e.amount > 0 && bal < data.settings.minBalance;
     const sub = [accountName(e.accountId)];
     if (e.kind === 'card' && e.ref.period) sub.unshift(`${md(e.ref.period.from)}〜${md(e.ref.period.to)}利用分`);
-    const amount = e.status === 'missing' && !e.amount ? '<span class="out">未入力</span>' : `<span class="${e.type}">${signed(e)}</span>`;
+    const amount = e.status === 'missing' && !e.amount ? '<span class="miss">未入力</span>' : `<span class="${e.type}">${signed(e)}</span>`;
     return `<li><button class="ev${opts.noDate ? ' no-date' : ''}" data-ev="${esc(e.id)}">
       ${opts.noDate ? '' : `<span class="d"><b>${md(e.date)}</b><small>${WEEK[D.dayOfWeek(e.date)]}${holidays.isHoliday(e.date) ? '・祝' : ''}</small></span>`}
       <span class="t"><div>${thumb(imageOfEvent(e))}${esc(e.name)}${statusTag(e)}</div><small>${esc(sub.join('・'))}</small></span>
@@ -212,7 +212,7 @@
       const e = upcoming.find((x) => x.kind === 'card' && x.ref.id === c.id);
       const img = c.image ? `<img class="card-img" src="${esc(c.image)}" alt="">` : `<div class="card-img placeholder">${esc(c.name)}</div>`;
       const pay = !e ? '<span class="muted">予定なし</span>'
-        : e.status === 'missing' ? `${mdw(e.date)} <span class="out">未入力</span>`
+        : e.status === 'missing' ? `${mdw(e.date)} <span class="miss">未入力</span>`
           : `${mdw(e.date)} <b class="out num">−${e.amount.toLocaleString('ja-JP')}</b>${e.status === 'estimate' ? '<small class="muted">（見込み）</small>' : ''}`;
       return `<button class="cc"${e ? ` data-ev="${esc(e.id)}"` : ` data-open-card="${esc(c.id)}"`}>${img}
         <div class="cc-name">${esc(c.name)}</div>
@@ -223,14 +223,8 @@
     $('#nextIn').innerHTML = nextIn.length ? nextIn.map((e) => evRow(e, ov)).join('') : '<li class="empty">予定はありません</li>';
     $('#nextOut').innerHTML = nextOut.length ? nextOut.map((e) => evRow(e, ov)).join('') : '<li class="empty">予定はありません</li>';
 
-    // お知らせ：金額の未入力・口座未設定
-    const notes = [];
-    const soon = D.addDays(t, 45);
-    const missing = upcoming.filter((e) => e.status === 'missing' && e.date <= soon);
-    if (missing.length) notes.push(`金額が未入力です：${missing.map((e) => `${esc(e.name)}（${mdw(e.date)}）`).join('、')}。一覧でタップして金額を入れてください。`);
-    const noAcct = upcoming.filter((e) => !data.accounts.some((a) => a.id === e.accountId));
-    if (noAcct.length && data.accounts.length) notes.push(`口座が決まっていない入出金が${noAcct.length}件あります（残高の計算に入りません）。`);
-    $('#notices').innerHTML = notes.map((n) => `<div class="alert info">${n}</div>`).join('');
+    // 黄色のお知らせ（未入力・口座未設定）はホームに出さない。未入力は一覧の「未入力」で分かる
+    $('#notices').innerHTML = '';
   }
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-acct]');
