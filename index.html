@@ -31,23 +31,9 @@
       <div id="notices"></div>
     </section>
 
-    <!-- ===== カレンダー ===== -->
-    <section id="tab-cal" class="panel">
-      <div class="nav">
-        <button class="arrow" id="calPrev" aria-label="前の月">‹</button>
-        <div id="calTitle" class="nav-title"></div>
-        <button class="arrow" id="calNext" aria-label="次の月">›</button>
-      </div>
-      <div id="calSum" class="cal-sum"></div>
-      <div class="cal-head"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
-      <div id="calGrid" class="cal-grid"></div>
-      <div id="calDayTitle" class="label"></div>
-      <ul id="calDay" class="list group"></ul>
-    </section>
-
     <!-- ===== 一覧 ===== -->
     <section id="tab-list" class="panel">
-      <h1>今後3か月</h1>
+      <h1>今後2か月</h1>
       <div id="listChips" class="chips"></div>
       <div id="listBody"></div>
     </section>
@@ -76,13 +62,10 @@
         <button class="add" data-add="rec-in" data-tpl="">＋ その他</button>
       </div>
 
-      <div class="label">固定費（家賃・スマホ代・サブスクなど）</div>
+      <div class="label">サブスク（カード払い）</div>
       <ul id="setRecOut" class="list group"></ul>
       <div class="add-row">
-        <button class="add" data-add="rec-out" data-tpl="家賃">＋ 家賃</button>
-        <button class="add" data-add="rec-out" data-tpl="スマホ代">＋ スマホ代</button>
         <button class="add" data-add="rec-out" data-tpl="サブスク">＋ サブスク</button>
-        <button class="add" data-add="rec-out" data-tpl="">＋ その他</button>
       </div>
 
       <div class="label">残高と警告</div>
@@ -110,7 +93,6 @@
 
   <nav class="tabbar">
     <button class="tab active" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>ホーム</button>
-    <button class="tab" data-tab="cal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>カレンダー</button>
     <button class="tab" data-tab="list"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>一覧</button>
     <button class="tab" data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>設定</button>
   </nav>

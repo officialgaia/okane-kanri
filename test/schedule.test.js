@@ -148,3 +148,37 @@ test('毎月の入金は、金額を入れていない月は「未入力」（�
     ['2027-04-05', '仕送り', 0, 'missing'],
   ]);
 });
+
+test('カード払いのサブスクは、利用期間に入る分がカードの請求の見込みになる', () => {
+  const d = M.normalize({
+    accounts: [{ id: 'a1', name: '口座', balance: 0 }],
+    cards: [{ id: 'c1', name: 'カード', closingDay: 10, payDay: 4, payMonthOffset: 1, shift: 'next', accountId: 'a1' }],
+    recurring: [
+      { id: 's1', type: 'out', name: '動画', amount: 1000, day: 15, cardId: 'c1' },
+      { id: 's2', type: 'out', name: '音楽', amount: 500, day: 5, cardId: 'c1', overrides: { '2027-03': { skip: true } } },
+      { id: 's3', type: 'out', name: '年額', amount: 3000, day: 1, cardId: 'c1', activeMonths: [3] },
+    ],
+    cardBills: { c1: { '2027-05': { amount: 9999, status: 'confirmed' } } },
+  });
+  const ev = S.build(d, '2027-04-01', '2027-05-31');
+  // サブスクそのものの引き落としは出ない（カードの請求だけ）
+  assert.deepEqual(ev.map((e) => e.kind), ['card', 'card']);
+  // 4月払い＝2/11〜3/10 の利用分：動画(2/15) ＋ 音楽(3/5 は休み) ＋ 年額(3/1)
+  const apr = ev[0];
+  assert.equal(apr.status, 'missing');
+  assert.equal(apr.amount, 4000);
+  assert.deepEqual(apr.ref.subs.map((x) => [x.date, x.name]), [['2027-02-15', '動画'], ['2027-03-01', '年額']]);
+  // 5月払いは請求額を入れたので、その額
+  assert.equal(ev[1].amount, 9999);
+  assert.equal(ev[1].status, 'confirmed');
+  assert.equal(ev[1].ref.subsTotal, 1500);
+});
+
+test('カードのない（以前の）固定費は、これまでどおり口座から引き落とす', () => {
+  const d = M.normalize({ recurring: [
+    { id: 'o', type: 'out', name: '家賃', amount: 4000, day: 5, accountId: 'a1' },
+    { id: 'x', type: 'out', name: '消えたカード', amount: 100, day: 5, accountId: 'a1', cardId: 'nope' },
+  ] });
+  const ev = S.build(d, '2027-03-01', '2027-03-31');
+  assert.deepEqual(ev.map((e) => [e.name, e.amount, e.accountId]), [['家賃', 4000, 'a1'], ['消えたカード', 100, 'a1']]);
+});
