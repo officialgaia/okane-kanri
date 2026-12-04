@@ -174,4 +174,6 @@ test('前の名前（セゾンパール）で登録したカードはセゾン�
     { id: 'b', name: '自分でつけた名前', image: 'assets/cards/saison-amex.jpg' },
   ] });
   assert.deepEqual(d.cards.map((c) => c.name), ['セゾンプラチナ・アメックス', '自分でつけた名前']);
+  // 画像も新しいファイルに付け替える
+  assert.deepEqual(d.cards.map((c) => c.image), ['assets/cards/saison-platinum.jpg', 'assets/cards/saison-platinum.jpg']);
 });
