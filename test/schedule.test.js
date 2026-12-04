@@ -177,3 +177,13 @@ test('前の名前（セゾンパール）で登録したカードはセゾン�
   // 画像も新しいファイルに付け替える
   assert.deepEqual(d.cards.map((c) => c.image), ['assets/cards/saison-platinum.jpg', 'assets/cards/saison-platinum.jpg']);
 });
+
+test('セゾンパールの名前は、画像の付け方や「・」の有無に関係なく直す', () => {
+  const d = M.normalize({ cards: [
+    { id: 'a', name: 'セゾンパールアメックス' },
+    { id: 'b', name: 'セゾンパール・アメックス', image: 'data:image/jpeg;base64,AAAA' },
+    { id: 'c', name: 'セゾンパール・アメリカン・エキスプレス' },
+    { id: 'd', name: 'セゾンゴールド' },
+  ] });
+  assert.deepEqual(d.cards.map((c) => c.name), ['セゾンプラチナ・アメックス', 'セゾンプラチナ・アメックス', 'セゾンプラチナ・アメックス', 'セゾンゴールド']);
+});

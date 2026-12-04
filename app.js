@@ -7,6 +7,7 @@
   const S = window.OkaneSchedule;
   const B = window.OkaneBalance;
   const Sal = window.OkaneSalary;
+  const APP_VERSION = '2026-12-05.9'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
   const KEY = 'okane-kanri:v1';
   const HOL_KEY = 'okane-kanri:holidays'; // 祝日APIのキャッシュ（個人データではない）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -708,6 +709,7 @@
     $('#salaryStatus').textContent = (salaryStatus.ok ? '✓ ' : '') + salaryStatus.msg + (salaryStatus.ok && nextPay ? `。次は ${md(nextPay.rawDate)} に ${yen(nextPay.amount)}（${nextPay.label}）の予定` : '');
 
     $('#warnForm').elements.minBalance.value = data.settings.minBalance;
+    $('#versionHint').textContent = `バージョン ${APP_VERSION}`;
     $('#holidayHint').textContent = holCache ? `祝日：祝日APIのデータを使用中（${new Date(holCache.fetchedAt).toLocaleDateString('ja-JP')} 取得）。` : '祝日：祝日法のルールから計算しています（祝日APIにつながったら自動で更新します）。';
   }
   $('#tab-set').addEventListener('click', (e) => {

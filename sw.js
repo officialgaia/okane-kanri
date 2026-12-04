@@ -1,7 +1,7 @@
 /* オフラインでも開けるようにするサービスワーカー。
  * ネットにつながるときは最新を取りに行き（更新がすぐ反映される）、つながらないときは保存しておいたものを使う。
  * kyuryo-keisan の calc.js（同じサイトの ../kyuryo-keisan/）も、オフラインで給料を計算できるように保存しておく。 */
-const CACHE = 'okane-kanri-v8';
+const CACHE = 'okane-kanri-v9';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'lib/dates.js', 'lib/holidays.js', 'lib/model.js', 'lib/schedule.js', 'lib/balance.js', 'lib/salary.js',
   'assets/cards/saison-platinum.jpg', 'assets/cards/saison-platinum-business.jpg', 'assets/cards/rakuten.jpg',
@@ -23,7 +23,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // ブラウザの短い期間のキャッシュ（GitHub Pages は10分）も使わず、毎回サーバーに新しいものがないか確かめる
+    fetch(e.request.mode === 'navigate' ? new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(e.request, { cache: 'no-cache' }))
       .then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
         return res;
