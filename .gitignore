@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+.claude/
+# 個人データ（バックアップ）は絶対にコミットしない
+okane-backup-*.json
+kyuryo-backup-*.json
+*.local.json

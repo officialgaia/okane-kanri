@@ -1,0 +1,10 @@
+{
+  "name": "okane-kanri",
+  "version": "1.0.0",
+  "private": true,
+  "description": "入金・引き落とし・口座残高の見込みをまとめて管理するWebアプリ（kyuryo-keisan と連携）",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}
