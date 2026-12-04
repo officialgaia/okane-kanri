@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const M = require('../lib/model.js');
 const S = require('../lib/schedule.js');
 const B = require('../lib/balance.js');
-const Sal = require('../lib/salary.js');
 const H = require('../lib/holidays.js');
 
 const hol = H.createTable().isHoliday;
@@ -63,19 +62,6 @@ test('カードの請求額が未入力なら「未入力」', () => {
   assert.deepEqual(ev[0].ref.period, { from: '2027-01-01', to: '2027-01-31', closeMonth: '2027-01' });
 });
 
-test('給料：支給日のずらし（前倒し・後ろ倒し）と実額の上書き', () => {
-  const pays = [
-    { key: '2026-12#1', rawDate: '2026-12-25', amount: 30000, label: '12月1〜15日分' },
-    { key: '2026-11#2', rawDate: '2026-12-10', amount: 0, label: '11月16〜30日分' }, // 働いていない
-    { key: '2026-12#2', rawDate: '2027-01-10', amount: 20000, label: '12月16〜31日分' },
-  ];
-  let ev = S.build(data({ salary: { accountId: 'a1', shift: 'prev' } }), '2026-12-01', '2027-01-31', { isHoliday: hol, salaryPayments: pays }).filter((e) => e.kind === 'salary');
-  // 2027-01-10 は日曜、1/11 は成人の日 → 前倒しで 1/8(金)
-  assert.deepEqual(ev.map((e) => [e.date, e.amount, e.status]), [['2026-12-25', 30000, 'estimate'], ['2027-01-08', 20000, 'estimate']]);
-  ev = S.build(data({ salary: { accountId: 'a1', shift: 'next', overrides: { '2026-12#1': 28123 } } }), '2026-12-01', '2027-01-31', { isHoliday: hol, salaryPayments: pays }).filter((e) => e.kind === 'salary');
-  assert.deepEqual(ev.map((e) => [e.date, e.amount, e.status]), [['2026-12-25', 28123, 'confirmed'], ['2027-01-12', 20000, 'estimate']]);
-});
-
 test('同じ日は出金を先に並べる', () => {
   const d = data({ recurring: [
     { id: 'x', type: 'in', name: '入', amount: 1, day: 10, accountId: 'a1' },
@@ -109,45 +95,6 @@ test('カード番号や下4桁は保存しない', () => {
   const d = M.normalize({ cards: [{ id: 'c', name: 'x', number: '4111111111111111', last4: '1234' }] });
   assert.equal(d.cards[0].number, undefined);
   assert.equal(d.cards[0].last4, undefined);
-});
-
-// ---------- kyuryo-keisan との連携 ----------
-test('kyuryo-keisan のデータは読むだけ（書き込まない）', () => {
-  const calls = [];
-  const storage = {
-    getItem: (k) => { calls.push(['get', k]); return JSON.stringify({ settings: {}, shifts: [] }); },
-    setItem: () => calls.push(['set']), removeItem: () => calls.push(['remove']),
-  };
-  const r = Sal.readLinked(storage);
-  assert.equal(r.error, null);
-  assert.deepEqual(calls, [['get', 'kyuryo-keisan:v1']]);
-  assert.equal(Sal.readLinked({ getItem: () => null }).error, 'notfound');
-  assert.equal(Sal.readLinked({ getItem: () => '{壊れた' }).error, 'format');
-});
-
-test('バックアップファイルの読み込み', () => {
-  const r = Sal.parseBackup(JSON.stringify({ app: 'kyuryo-keisan', version: 2, settings: {}, shifts: [] }));
-  assert.deepEqual(r.shifts, []);
-  assert.throws(() => Sal.parseBackup('{"accounts":[]}'));
-});
-
-// 隣に kyuryo-keisan がある（または KYURYO_CALC で指定した）ときだけ、本物の calc.js で確かめる
-const calcPath = process.env.KYURYO_CALC || path.join(__dirname, '..', '..', 'kyuryo-keisan', 'calc.js');
-test('本物の calc.js で月2回払いの支給額を取り出す', { skip: !fs.existsSync(calcPath) && 'kyuryo-keisan/calc.js が見つからない' }, () => {
-  const Calc = require(calcPath);
-  const settings = Calc.defaultSettings();
-  settings.wages = [{ id: 'w1', name: '通常', hourly: 1000 }];
-  const shifts = [
-    { id: '1', date: '2026-11-03', start: '10:00', end: '13:00', breakMin: 0, wageId: 'w1', hourly: 1000 }, // 3000
-    { id: '2', date: '2026-11-20', start: '10:00', end: '12:00', breakMin: 0, wageId: 'w1', hourly: 1000 }, // 2000
-  ];
-  const before = JSON.stringify({ settings, shifts });
-  const p = Sal.payments(Calc, { settings, shifts }, '2026-11', '2026-12');
-  assert.deepEqual(p.filter((x) => x.amount).map((x) => [x.key, x.label, x.rawDate, x.amount]), [
-    ['2026-11#1', '11月1〜15日分', '2026-11-25', 3000],
-    ['2026-11#2', '11月16〜30日分', '2026-12-10', 2000],
-  ]);
-  assert.equal(JSON.stringify({ settings, shifts }), before); // 元のデータは変わらない
 });
 
 test('カードの画像は縮小した data URL だけ保存する', () => {

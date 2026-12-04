@@ -6,8 +6,7 @@
   const M = window.OkaneModel;
   const S = window.OkaneSchedule;
   const B = window.OkaneBalance;
-  const Sal = window.OkaneSalary;
-  const APP_VERSION = '2026-12-05.11'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
+  const APP_VERSION = '2026-12-05.12'; // 設定のいちばん下に表示（スマホが最新を開いているか確かめる用）
   const KEY = 'okane-kanri:v1';
   const HOL_KEY = 'okane-kanri:holidays'; // 祝日APIのキャッシュ（個人データではない）
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
@@ -91,41 +90,9 @@
     } catch (e) { /* オフラインなど。計算した祝日を使う */ }
   }
 
-  // ---------- 給料（kyuryo-keisan） ----------
-  let salaryStatus = { ok: false, msg: '' };
-  function salarySource() {
-    const s = data.salary;
-    if (s.mode === 'off') return { src: null, msg: '給料は取り込まない設定です' };
-    if (s.mode === 'file') {
-      if (!s.imported) return { src: null, msg: 'まだバックアップファイルを読み込んでいません' };
-      const at = s.imported.importedAt ? s.imported.importedAt.slice(0, 10) : '';
-      return { src: s.imported, msg: `ファイルから読み込み済み（${at}）・シフト${s.imported.shifts.length}件` };
-    }
-    const r = Sal.readLinked(window.localStorage);
-    if (r.error === 'notfound') {
-      return { src: null, msg: 'このブラウザに kyuryo-keisan のデータが見つかりません。kyuryo-keisan と同じブラウザで開いているか確認してください（iPhone のホーム画面に追加したアプリどうしはデータが共有されません。そのときは「ファイル」を使ってください）' };
-    }
-    if (r.error) return { src: null, msg: 'kyuryo-keisan のデータを読めませんでした' };
-    return { src: r.data, msg: `kyuryo-keisan と連携中・シフト${r.data.shifts.length}件` };
-  }
-  function salaryPayments(fromMonth, toMonth) {
-    const { src, msg } = salarySource();
-    salaryStatus = { ok: !!src, msg };
-    if (!src) return [];
-    if (!window.Calc) {
-      salaryStatus = { ok: false, msg: 'kyuryo-keisan の計算プログラム（calc.js）を読み込めませんでした。kyuryo-keisan が同じサイトに公開されているか、ネットにつながっているか確認してください' };
-      return [];
-    }
-    try { return Sal.payments(window.Calc, src, fromMonth, toMonth); }
-    catch (e) { salaryStatus = { ok: false, msg: '給料の計算でエラーが出ました：' + e.message }; return []; }
-  }
-
   // ---------- 予定と残高 ----------
   function eventsBetween(from, to) {
-    return S.build(data, from, to, {
-      isHoliday: holidays.isHoliday,
-      salaryPayments: salaryPayments(D.addMonths(D.monthOf(from), -1), D.addMonths(D.monthOf(to), 1)),
-    });
+    return S.build(data, from, to, { isHoliday: holidays.isHoliday });
   }
   /** 残高を入れた日から今後3か月の終わりまでの予定と、口座ごとの残高の動き */
   function overview() {
@@ -170,7 +137,6 @@
   function statusTag(e) {
     if (e.status === 'missing') return '<span class="tag missing">未入力</span>';
     if (e.kind === 'card' || (e.kind === 'recurring' && e.type === 'in')) return e.status === 'confirmed' ? '<span class="tag confirmed">確定</span>' : '<span class="tag estimate">見込み</span>';
-    if (e.kind === 'salary') return e.status === 'confirmed' ? '<span class="tag confirmed">実額</span>' : '<span class="tag estimate">予定</span>';
     if (e.status === 'changed') return '<span class="tag changed">この月だけ変更</span>';
     return '';
   }
@@ -185,7 +151,6 @@
     const bal = ov && e.id in ov.after ? ov.after[e.id] : null;
     const short = bal != null && e.type === 'out' && e.amount > 0 && bal < data.settings.minBalance;
     const sub = [accountName(e.accountId)];
-    if (e.kind === 'salary') sub.unshift(e.ref.label);
     if (e.kind === 'card' && e.ref.period) sub.unshift(`${md(e.ref.period.from)}〜${md(e.ref.period.to)}利用分`);
     const amount = e.status === 'missing' ? '<span class="out">未入力</span>' : `<span class="${e.type}">${signed(e)}</span>`;
     return `<li><button class="ev${opts.noDate ? ' no-date' : ''}" data-ev="${esc(e.id)}">
@@ -258,14 +223,13 @@
     $('#nextIn').innerHTML = nextIn.length ? nextIn.map((e) => evRow(e, ov)).join('') : '<li class="empty">予定はありません</li>';
     $('#nextOut').innerHTML = nextOut.length ? nextOut.map((e) => evRow(e, ov)).join('') : '<li class="empty">予定はありません</li>';
 
-    // お知らせ：未入力のカード請求・口座未設定・給料の連携
+    // お知らせ：金額の未入力・口座未設定
     const notes = [];
     const soon = D.addDays(t, 45);
     const missing = upcoming.filter((e) => e.status === 'missing' && e.date <= soon);
     if (missing.length) notes.push(`金額が未入力です：${missing.map((e) => `${esc(e.name)}（${mdw(e.date)}）`).join('、')}。一覧やカレンダーでタップして金額を入れてください。`);
     const noAcct = upcoming.filter((e) => !data.accounts.some((a) => a.id === e.accountId));
     if (noAcct.length && data.accounts.length) notes.push(`口座が決まっていない入出金が${noAcct.length}件あります（残高の計算に入りません）。`);
-    if (data.salary.mode !== 'off' && !salaryStatus.ok && data.accounts.length) notes.push('給料：' + esc(salaryStatus.msg));
     $('#notices').innerHTML = notes.map((n) => `<div class="alert info">${n}</div>`).join('');
   }
   document.addEventListener('click', (e) => {
@@ -477,7 +441,7 @@
   // ---------- 口座 ----------
   function openAccount(id) {
     const a = data.accounts.find((x) => x.id === id) || { id: '', name: '', balance: '', balanceAsOf: today() };
-    const used = id && (data.cards.some((c) => c.accountId === id) || data.recurring.some((r) => r.accountId === id) || data.salary.accountId === id);
+    const used = id && (data.cards.some((c) => c.accountId === id) || data.recurring.some((r) => r.accountId === id));
     // 今の残高（入れた残高＋その後に自動で反映した入出金）を入力欄に出す
     const p = id ? overview().proj[id] : null;
     const now = p ? B.balanceAt(p, today()) : a.balance;
@@ -553,6 +517,7 @@
   // ---------- 定期の入出金（仕送り・固定費） ----------
   const TEMPLATES = {
     '仕送り': { category: '仕送り', name: '仕送り', day: 1, shift: 'none' },
+    '給料': { category: '給料', name: '給料', day: 25, shift: 'none' },
     '家賃': { category: '家賃', name: '家賃', day: 27, shift: 'next' },
     'スマホ代': { category: '固定費', name: 'スマホ代', day: 26, shift: 'next' },
     'サブスク': { category: 'サブスク', name: 'サブスク', day: 1, shift: 'none' },
@@ -689,22 +654,7 @@
       return;
     }
 
-    if (e.kind === 'salary') {
-      const actual = data.salary.overrides[e.ref.key];
-      openSheet(`給料（${e.ref.label}）`, `${info}
-        <div class="group form">
-          ${field('kyuryo-keisan の計算', `<span class="num">${yen(e.ref.planned)}</span>`)}
-          ${field('本来の支給日', `<span>${mdw(e.ref.rawDate)}</span>`)}
-          ${field('実際の振込額', money('amount', actual != null ? actual : '').replace('value=""', `value="" placeholder="${e.ref.planned}"`))}
-          <div class="note">税金などが引かれて金額が違ったときに入れてください。空にすると計算どおりの金額に戻ります。</div>
-        </div>`,
-      (f) => {
-        if (f.amount.value === '') delete data.salary.overrides[e.ref.key];
-        else data.salary.overrides[e.ref.key] = num(f.amount.value);
-        toast('保存しました');
-      },
-      actual != null ? () => { delete data.salary.overrides[e.ref.key]; save(); renderAll(); toast('計算どおりに戻しました'); } : null, '計算どおりに戻す');
-    }
+
   }
   sform.addEventListener('click', (e) => {
     const c = e.target.closest('[data-edit-card]');
@@ -738,17 +688,6 @@
     $('#setRecIn').innerHTML = ins.length ? ins.map(recRow).join('') : '<li class="empty">まだありません</li>';
     $('#setRecOut').innerHTML = outs.length ? outs.map(recRow).join('') : '<li class="empty">まだありません</li>';
 
-    const sf = $('#salaryForm');
-    $$('[data-accounts]', sf).forEach((s) => (s.innerHTML = accountOptions(data.salary.accountId)));
-    sf.elements.mode.value = data.salary.mode;
-    sf.elements.shift.value = data.salary.shift;
-    $('#salaryFileRow').hidden = data.salary.mode !== 'file';
-    const t = today();
-    const pays = salaryPayments(D.monthOf(t), D.addMonths(D.monthOf(t), 2));
-    const nextPay = pays.find((p) => p.rawDate >= t && p.amount);
-    $('#salaryStatus').className = 'status ' + (salaryStatus.ok ? 'ok' : 'ng');
-    $('#salaryStatus').textContent = (salaryStatus.ok ? '✓ ' : '') + salaryStatus.msg + (salaryStatus.ok && nextPay ? `。次は ${md(nextPay.rawDate)} に ${yen(nextPay.amount)}（${nextPay.label}）の予定` : '');
-
     $('#warnForm').elements.minBalance.value = data.settings.minBalance;
     $('#warnForm').elements.autoApply.checked = data.settings.autoApply;
     $('#versionHint').textContent = `バージョン ${APP_VERSION}`;
@@ -770,29 +709,6 @@
       if (a.dataset.add === 'rec-out') openRecurring(null, 'out', a.dataset.tpl);
     }
   });
-  $('#salaryForm').addEventListener('change', (e) => {
-    if (e.target.id === 'salaryFile') return;
-    const f = $('#salaryForm').elements;
-    data.salary.mode = f.mode.value;
-    data.salary.accountId = f.accountId.value;
-    data.salary.shift = f.shift.value;
-    save(); renderAll();
-  });
-  $('#salaryFile').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const r = new FileReader();
-    r.onload = () => {
-      try {
-        data.salary.imported = Sal.parseBackup(r.result);
-        data.salary.mode = 'file';
-        save(); renderAll(); toast(`シフト${data.salary.imported.shifts.length}件を読み込みました`);
-      } catch (err) { toast('kyuryo-keisan のバックアップファイルではないようです'); }
-      e.target.value = '';
-    };
-    r.readAsText(file);
-  });
-  $('#salaryForm').addEventListener('submit', (e) => e.preventDefault());
   $('#warnForm').addEventListener('change', () => {
     data.settings.minBalance = num($('#warnForm').elements.minBalance.value);
     data.settings.autoApply = $('#warnForm').elements.autoApply.checked;
@@ -852,8 +768,8 @@
   // ---------- 起動 ----------
   renderAll();
   refreshHolidays();
-  // 別のタブで kyuryo-keisan を更新したとき・アプリに戻ってきたときに描き直す
-  window.addEventListener('storage', (e) => { if (e.key === Sal.KYURYO_KEY || e.key === KEY) { if (e.key === KEY) data = load(); renderAll(); } });
+  // 別のタブで更新したとき・アプリに戻ってきたときに描き直す
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { data = load(); renderAll(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) renderAll(); });
 
   // ホーム画面に追加したときにオフラインでも開けるように（file:// で開いたときは使わない）

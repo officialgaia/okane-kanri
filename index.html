@@ -68,10 +68,11 @@
       </div>
       <p class="hint">何枚でも登録できます。カード番号は保存しません（カード名と画像だけ）。</p>
 
-      <div class="label">毎月の入金（仕送りなど）</div>
+      <div class="label">毎月の入金（仕送り・給料など）</div>
       <ul id="setRecIn" class="list group"></ul>
       <div class="add-row">
         <button class="add" data-add="rec-in" data-tpl="仕送り">＋ 仕送り</button>
+        <button class="add" data-add="rec-in" data-tpl="給料">＋ 給料</button>
         <button class="add" data-add="rec-in" data-tpl="">＋ その他</button>
       </div>
 
@@ -83,30 +84,6 @@
         <button class="add" data-add="rec-out" data-tpl="サブスク">＋ サブスク</button>
         <button class="add" data-add="rec-out" data-tpl="">＋ その他</button>
       </div>
-
-      <div class="label">給料（kyuryo-keisan と連携）</div>
-      <form id="salaryForm" class="group form">
-        <label class="field"><span>取り込み方</span>
-          <select name="mode">
-            <option value="link">自動で読む</option>
-            <option value="file">ファイルから</option>
-            <option value="off">取り込まない</option>
-          </select>
-        </label>
-        <label class="field"><span>振込先の口座</span><select name="accountId" data-accounts></select></label>
-        <label class="field"><span>土日祝のとき</span>
-          <select name="shift">
-            <option value="prev">前倒し</option>
-            <option value="next">後ろ倒し</option>
-            <option value="none">ずらさない</option>
-          </select>
-        </label>
-        <div class="field file-field" id="salaryFileRow"><span>バックアップ</span>
-          <label class="btn-file">ファイルを選ぶ<input type="file" id="salaryFile" accept="application/json,.json" hidden></label>
-        </div>
-        <div id="salaryStatus" class="status"></div>
-      </form>
-      <p class="hint">支給日は kyuryo-keisan の設定（初期値：1〜15日分は当月25日、16日〜月末分は翌月10日）。予定とずれたときは、一覧やカレンダーで給料をタップして実際の振込額を入れられます。</p>
 
       <div class="label">残高と警告</div>
       <form id="warnForm" class="group form">
@@ -159,9 +136,6 @@
   <script src="lib/model.js"></script>
   <script src="lib/schedule.js"></script>
   <script src="lib/balance.js"></script>
-  <script src="lib/salary.js"></script>
-  <!-- kyuryo-keisan の計算ロジック（同じサイトの /kyuryo-keisan/ から読み込む。読めなくても他の機能は動く） -->
-  <script src="../kyuryo-keisan/calc.js" onerror="window.kyuryoCalcFailed = true"></script>
   <script src="app.js"></script>
 </body>
 </html>
