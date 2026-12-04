@@ -22,6 +22,8 @@
       <h1>お金管理</h1>
       <div id="warnings"></div>
       <div id="homeAccounts"></div>
+      <div id="homeCardsLabel" class="label">カードの次の引き落とし</div>
+      <div id="homeCards" class="card-strip"></div>
       <div class="label">次の入金</div>
       <ul id="nextIn" class="list group"></ul>
       <div class="label">次の引き落とし</div>
@@ -61,14 +63,12 @@
       <div class="label">クレジットカード</div>
       <ul id="setCards" class="list group"></ul>
       <button class="add" data-add="card">＋ カードを追加</button>
-      <p class="hint">カード番号は保存しません。見分けるための名前と、必要なら下4桁だけ登録できます。</p>
+      <p class="hint">何枚でも登録できます。カード番号は保存しません（見分けるための名前・下4桁（任意）・カードの画像だけ）。</p>
 
-      <div class="label">毎月の入金（仕送り・奨学金など）</div>
+      <div class="label">毎月の入金（仕送りなど）</div>
       <ul id="setRecIn" class="list group"></ul>
       <div class="add-row">
         <button class="add" data-add="rec-in" data-tpl="仕送り">＋ 仕送り</button>
-        <button class="add" data-add="rec-in" data-tpl="キーエンス財団">＋ キーエンス財団</button>
-        <button class="add" data-add="rec-in" data-tpl="JASSO">＋ JASSO</button>
         <button class="add" data-add="rec-in" data-tpl="">＋ その他</button>
       </div>
 

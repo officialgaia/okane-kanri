@@ -5,3 +5,5 @@ node_modules/
 okane-backup-*.json
 kyuryo-backup-*.json
 *.local.json
+# カードの画像の元ファイル（どのカードを持っているかが分かるのでコミットしない）
+card-images/

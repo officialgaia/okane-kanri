@@ -167,6 +167,12 @@
     if (e.status === 'changed') return '<span class="tag changed">この月だけ変更</span>';
     return '';
   }
+  const thumb = (img) => (img ? `<img class="thumb" src="${esc(img)}" alt="">` : '');
+  function imageOfEvent(e) {
+    if (e.kind !== 'card') return '';
+    const c = data.cards.find((x) => x.id === e.ref.id);
+    return c ? c.image : '';
+  }
   function evRow(e, ov, opts) {
     opts = opts || {};
     const bal = ov && e.id in ov.after ? ov.after[e.id] : null;
@@ -177,7 +183,7 @@
     const amount = e.status === 'missing' ? '<span class="out">未入力</span>' : `<span class="${e.type}">${signed(e)}</span>`;
     return `<li><button class="ev${opts.noDate ? ' no-date' : ''}" data-ev="${esc(e.id)}">
       ${opts.noDate ? '' : `<span class="d"><b>${md(e.date)}</b><small>${WEEK[D.dayOfWeek(e.date)]}${holidays.isHoliday(e.date) ? '・祝' : ''}</small></span>`}
-      <span class="t"><div>${esc(e.name)}${statusTag(e)}</div><small>${esc(sub.join('・'))}</small></span>
+      <span class="t"><div>${thumb(imageOfEvent(e))}${esc(e.name)}${statusTag(e)}</div><small>${esc(sub.join('・'))}</small></span>
       <span class="a">${amount}${bal != null && opts.showBalance !== false ? `<small class="${short ? 'short' : ''}">残高 ${yen(bal)}</small>` : ''}</span>
     </button></li>`;
   }
@@ -219,7 +225,7 @@
         const stale = a.balanceAsOf && a.balanceAsOf < t ? `${md(a.balanceAsOf)}に入力` : a.balanceAsOf ? '今日入力' : '';
         const short = p.warnings.some((x) => x.event.date >= t);
         return `<button class="acct${short ? ' short' : ''}" data-acct="${esc(a.id)}">
-          <div class="acct-name"><span>${esc(a.name)}</span><span>${stale}</span></div>
+          <div class="acct-name"><span>${thumb(a.image)}${esc(a.name)}</span><span>${stale}</span></div>
           <div class="acct-bal num${now < 0 ? ' out' : ''}">${yen(now)}</div>
           <div class="acct-sub"><span>月末の見込み <b class="num${end < data.settings.minBalance ? ' out' : ''}">${yen(end)}</b></span><span class="muted">来月末 ${yen(end2)}</span></div>
         </button>`;
@@ -227,6 +233,18 @@
     }
 
     const upcoming = events.filter((e) => e.date >= t);
+    // カードごとの次の引き落とし（何枚でも横にスクロール）
+    $('#homeCardsLabel').hidden = $('#homeCards').hidden = !data.cards.length;
+    $('#homeCards').innerHTML = data.cards.map((c) => {
+      const e = upcoming.find((x) => x.kind === 'card' && x.ref.id === c.id);
+      const img = c.image ? `<img class="card-img" src="${esc(c.image)}" alt="">` : `<div class="card-img placeholder">${esc(c.name)}</div>`;
+      const pay = !e ? '<span class="muted">予定なし</span>'
+        : e.status === 'missing' ? `${mdw(e.date)} <span class="out">未入力</span>`
+          : `${mdw(e.date)} <b class="out num">−${e.amount.toLocaleString('ja-JP')}</b>${e.status === 'estimate' ? '<small class="muted">（見込み）</small>' : ''}`;
+      return `<button class="cc"${e ? ` data-ev="${esc(e.id)}"` : ` data-open-card="${esc(c.id)}"`}>${img}
+        <div class="cc-name">${esc(c.name)}${c.last4 ? `<small>…${esc(c.last4)}</small>` : ''}</div>
+        <div class="cc-pay">${pay}</div><div class="cc-acct">${esc(accountName(c.accountId))}</div></button>`;
+    }).join('');
     const nextIn = upcoming.filter((e) => e.type === 'in').slice(0, 3);
     const nextOut = upcoming.filter((e) => e.type === 'out').slice(0, 4);
     $('#nextIn').innerHTML = nextIn.length ? nextIn.map((e) => evRow(e, ov)).join('') : '<li class="empty">予定はありません</li>';
@@ -245,6 +263,8 @@
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-acct]');
     if (a) openAccount(a.dataset.acct);
+    const oc = e.target.closest('[data-open-card]');
+    if (oc) openCard(oc.dataset.openCard);
     const g = e.target.closest('[data-go]');
     if (g) $(`.tab[data-tab="${g.dataset.go}"]`).click();
   });
@@ -387,6 +407,44 @@
   const dayOptions = (cur, maxDay) => opt(0, '末日', cur) + Array.from({ length: maxDay || 31 }, (_, i) => opt(i + 1, `${i + 1}日`, cur)).join('');
   const accountOptions = (cur) => (data.accounts.length ? opt('', '未設定', cur) + data.accounts.map((a) => opt(a.id, a.name, cur)).join('') : opt('', '（先に口座を登録）', cur));
   const shiftOptions = (cur, allowNone) => opt('next', '翌営業日', cur) + opt('prev', '前営業日', cur) + (allowNone ? opt('none', 'ずらさない', cur) : '');
+  // カード・キャッシュカードの画像。横幅480pxまでに縮小して data URL にする（この端末の中だけに保存）
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.min(480, img.naturalWidth);
+        const h = Math.round((img.naturalHeight * w) / img.naturalWidth);
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); // 角の透明な部分は白に（表示は角丸で切る）
+        ctx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        resolve(cv.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読めません')); };
+      img.src = url;
+    });
+  }
+  const imageField = (cur, label) => `<div class="field stack img-field"><span>${label}</span>
+      <img class="card-img preview" src="${esc(cur || '')}" alt=""${cur ? '' : ' hidden'}>
+      <input type="hidden" name="image" value="${esc(cur || '')}">
+      <span class="img-btns"><label class="btn-file">画像を選ぶ<input type="file" name="imageFile" accept="image/*" hidden></label>
+      <button type="button" class="link-btn" data-img-clear${cur ? '' : ' hidden'}>画像を外す</button></span></div>`;
+  function setImage(url) {
+    sform.elements.image.value = url;
+    const p = $('.preview', sform);
+    if (url) p.src = url; else p.removeAttribute('src');
+    p.hidden = !url;
+    $('[data-img-clear]', sform).hidden = !url;
+  }
+  sform.addEventListener('change', async (e) => {
+    if (e.target.name !== 'imageFile' || !e.target.files[0]) return;
+    try { setImage(await readImage(e.target.files[0])); } catch (err) { toast('この画像は読み込めませんでした'); }
+    e.target.value = '';
+  });
+  sform.addEventListener('click', (e) => { if (e.target.closest('[data-img-clear]')) setImage(''); });
   const field = (label, html, attrs) => `<label class="field"${attrs || ''}><span>${label}</span>${html}</label>`;
   const text = (name, val, ph, extra) => `<input type="text" name="${name}" value="${esc(val)}" placeholder="${esc(ph || '')}" ${extra || ''}>`;
   const money = (name, val) => `<span class="unit"><input type="number" name="${name}" value="${val === '' || val == null ? '' : esc(val)}" inputmode="numeric" min="0" step="1">円</span>`;
@@ -398,13 +456,14 @@
     const a = data.accounts.find((x) => x.id === id) || { id: '', name: '', balance: '', balanceAsOf: today() };
     const used = id && (data.cards.some((c) => c.accountId === id) || data.recurring.some((r) => r.accountId === id) || data.salary.accountId === id);
     openSheet(id ? '口座を編集' : '口座を追加', `<div class="group form">
+        ${imageField(a.image, 'キャッシュカードなどの画像（任意）')}
         ${field('名前', text('name', a.name, '例：〇〇銀行', 'maxlength="20" required'))}
         ${field('今の残高', money('balance', a.balance))}
         ${field('残高を確認した日', `<input type="date" name="asOf" value="${esc(a.balanceAsOf || today())}" required>`)}
         <div class="note">この日までの入出金は、残高に反映済みとして扱います。通帳やアプリで残高を見たら、ここを更新してください。</div>
       </div>`,
     (f) => {
-      const v = { id: a.id || uid(), name: f.name.value.trim() || '口座', balance: num(f.balance.value), balanceAsOf: f.asOf.value || today() };
+      const v = { id: a.id || uid(), name: f.name.value.trim() || '口座', balance: num(f.balance.value), balanceAsOf: f.asOf.value || today(), image: f.image.value };
       const i = data.accounts.findIndex((x) => x.id === v.id);
       if (i >= 0) data.accounts[i] = v; else data.accounts.push(v);
       toast('保存しました');
@@ -421,6 +480,7 @@
   function openCard(id) {
     const c = data.cards.find((x) => x.id === id) || { id: '', name: '', last4: '', closingDay: 0, payDay: 27, payMonthOffset: 1, shift: 'next', accountId: data.accounts[0] ? data.accounts[0].id : '' };
     openSheet(id ? 'カードを編集' : 'カードを追加', `<div class="group form">
+        ${imageField(c.image, 'カードの画像（任意）')}
         ${field('カード名', text('name', c.name, '例：〇〇カード', 'maxlength="20" required'))}
         ${field('下4桁（任意）', text('last4', c.last4, '1234', 'inputmode="numeric" pattern="\\d{4}" maxlength="4" autocomplete="off"'))}
         ${field('締め日', `<select name="closingDay">${dayOptions(c.closingDay, 30)}</select>`)}
@@ -435,7 +495,7 @@
       if (last4 && !/^\d{4}$/.test(last4)) { toast('下4桁は数字4つで入れてください'); return false; }
       const v = Object.assign({}, c, {
         id: c.id || uid(), name: f.name.value.trim() || 'カード', last4, closingDay: Number(f.closingDay.value),
-        payMonthOffset: Number(f.payMonthOffset.value), payDay: Number(f.payDay.value), shift: f.shift.value, accountId: f.accountId.value,
+        payMonthOffset: Number(f.payMonthOffset.value), payDay: Number(f.payDay.value), shift: f.shift.value, accountId: f.accountId.value, image: f.image.value,
       });
       const i = data.cards.findIndex((x) => x.id === v.id);
       if (i >= 0) data.cards[i] = v; else data.cards.push(v);
@@ -444,11 +504,9 @@
     id ? () => { data.cards = data.cards.filter((x) => x.id !== id); delete data.cardBills[id]; save(); renderAll(); toast('削除しました'); } : null);
   }
 
-  // ---------- 定期の入出金（仕送り・奨学金・固定費） ----------
+  // ---------- 定期の入出金（仕送り・固定費） ----------
   const TEMPLATES = {
     '仕送り': { category: '仕送り', name: '仕送り', day: 1, shift: 'none' },
-    'キーエンス財団': { category: '奨学金', name: '奨学金（キーエンス財団）', day: 0, shift: 'none' },
-    'JASSO': { category: '奨学金', name: '奨学金（JASSO）', day: 11, shift: 'prev' },
     '家賃': { category: '家賃', name: '家賃', day: 27, shift: 'next' },
     'スマホ代': { category: '固定費', name: 'スマホ代', day: 26, shift: 'next' },
     'サブスク': { category: 'サブスク', name: 'サブスク', day: 1, shift: 'none' },
@@ -588,9 +646,9 @@
   // ---------- 設定 ----------
   function renderSettings() {
     $('#setAccounts').innerHTML = data.accounts.length ? data.accounts.map((a) => `<li><button class="item" data-open="account" data-id="${esc(a.id)}">
-      <span>${esc(a.name)}<small>${yen(a.balance)}（${a.balanceAsOf ? md(a.balanceAsOf) + '時点' : '日付なし'}）</small></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
+      <span class="item-body">${a.image ? `<img src="${esc(a.image)}" alt="">` : ''}<span>${esc(a.name)}<small>${yen(a.balance)}（${a.balanceAsOf ? md(a.balanceAsOf) + '時点' : '日付なし'}）</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
     $('#setCards').innerHTML = data.cards.length ? data.cards.map((c) => `<li><button class="item" data-open="card" data-id="${esc(c.id)}">
-      <span>${esc(c.name)}${c.last4 ? `（…${esc(c.last4)}）` : ''}<small>${dayLabel(c.closingDay)}締め・${['当月', '翌月', '翌々月', '3か月後'][c.payMonthOffset]}${dayLabel(c.payDay)}払い・${esc(accountName(c.accountId))}</small></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
+      <span class="item-body">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span class="noimg"></span>'}<span>${esc(c.name)}${c.last4 ? `（…${esc(c.last4)}）` : ''}<small>${dayLabel(c.closingDay)}締め・${['当月', '翌月', '翌々月', '3か月後'][c.payMonthOffset]}${dayLabel(c.payDay)}払い・${esc(accountName(c.accountId))}</small></span></span></button></li>`).join('') : '<li class="empty">まだありません</li>';
     const recRow = (r) => {
       const cyc = r.activeMonths.length && r.activeMonths.length < 12 ? `${r.activeMonths.slice().sort((a, b) => a - b).join('・')}月の` : r.everyMonths === 1 ? '毎月' : r.everyMonths === 12 ? '毎年' : `${r.everyMonths}か月ごと`;
       return `<li><button class="item" data-open="rec" data-id="${esc(r.id)}">

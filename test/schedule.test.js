@@ -149,3 +149,13 @@ test('本物の calc.js で月2回払いの支給額を取り出す', { skip: !f
   ]);
   assert.equal(JSON.stringify({ settings, shifts }), before); // 元のデータは変わらない
 });
+
+test('カードの画像は縮小した data URL だけ保存する', () => {
+  const ok = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+  const d = M.normalize({
+    cards: [{ id: 'c1', name: 'x', image: ok }, { id: 'c2', name: 'y', image: 'https://example.com/a.png' }, { id: 'c3', name: 'z', image: 'data:image/jpeg;base64,' + 'A'.repeat(500000) }],
+    accounts: [{ id: 'a1', name: 'b', image: ok }],
+  });
+  assert.deepEqual(d.cards.map((c) => c.image), [ok, '', '']);
+  assert.equal(d.accounts[0].image, ok);
+});
